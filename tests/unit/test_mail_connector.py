@@ -9978,3 +9978,24 @@ class TestNumericAnchorBoundedProbe:
         monkeypatch.setattr(connector, "_imap_get_thread", lambda a: [])
 
         connector.get_thread("12345")
+
+
+class TestDateFromStopsTheScan:
+    """A date_from listing must not read the whole mailbox (2026-12-07 Archive timeout)."""
+
+    def _script(self, **kwargs: object) -> str:
+        connector = AppleMailConnector(timeout=30)
+        with patch.object(connector, "_run_applescript", return_value="[]") as run:
+            connector._search_messages_applescript("iCloud", "Archive", **kwargs)
+        return str(run.call_args[0][0])
+
+    def test_date_from_exits_after_a_run_of_older_messages(self) -> None:
+        script = self._script(date_from="2026-11-23", limit=300)
+        assert "set olderRun to 0" in script
+        assert "if olderRun >= 50 then exit repeat" in script
+        loop = script.split("repeat with i from 1 to total")[1]
+        assert loop.index("exit repeat", loop.index("olderRun")) < loop.index("set includeThis")
+
+    def test_no_date_from_no_early_exit(self) -> None:
+        assert "olderRun" not in self._script(date_to="2026-11-23", limit=10)
+
