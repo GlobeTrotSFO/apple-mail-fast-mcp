@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+**`search_messages` with `date_from` timed out on large mailboxes without IMAP:** the AppleScript scan filtered by date but never stopped, so a listing with fewer matches than `limit` read every message (5,548 in an iCloud Archive for 122 in window). It now ends after 50 consecutive messages older than `date_from`.
+
 ## [0.11.0] - 2026-08-28
 
 A large release dominated by one theme: **Mail.app no longer freezes.** Mail does not index the RFC 5322 `message id` property, and AppleScript runs on Mail's UI thread — so every `whose message id is "X"` lookup loaded tens of thousands of message objects on the thread that draws the app. Four separate code paths did this (#415, #419, #432, #437); all four are now indexed or bounded, and an integration test asserts Mail answers a trivial AppleScript *while* each operation runs. Also here: the draft lifecycle works on localized Mail.app and Gmail, threads that come back incomplete now say so, and one new tool (24 → 25).

@@ -267,6 +267,31 @@ def _build_date_filter_clauses(
     return preamble, clauses
 
 
+# Consecutive pre-`date_from` messages after which the newest-first scan stops. More than one,
+# so a few messages filed out of date order cannot cut the listing short.
+_DATE_FROM_EXIT_RUN = 50
+
+
+def _build_date_from_short_circuit(date_from: str | None) -> tuple[str, str]:
+    """Build `(preamble, exit_clause)` that ends the scan once it is past `date_from`.
+
+    The loop visits newest first, so without this a `date_from` listing with fewer matches
+    than `limit` reads the whole mailbox and times out (5,548-message iCloud Archive,
+    122 inside the window, 2026-12-07). Uses `dateFromVar` from `_build_date_filter_clauses`.
+    """
+    if date_from is None:
+        return "", ""
+    exit_clause = (
+        "if (date received of msg) < dateFromVar then\n"
+        "                    set olderRun to olderRun + 1\n"
+        f"                    if olderRun >= {_DATE_FROM_EXIT_RUN} then exit repeat\n"
+        "                else\n"
+        "                    set olderRun to 0\n"
+        "                end if"
+    )
+    return "set olderRun to 0", exit_clause
+
+
 def _build_received_within_hours_short_circuit(
     received_within_hours: int | None,
 ) -> tuple[str, str]:
@@ -2151,6 +2176,8 @@ class AppleMailConnector:
             _build_received_within_hours_short_circuit(received_within_hours)
         )
 
+        run_preamble, run_exit_clause = _build_date_from_short_circuit(date_from)
+
         if has_attachment is True:
             filter_checks.append(
                 "if (count of mail attachments of msg) = 0 "
@@ -2219,6 +2246,7 @@ class AppleMailConnector:
             set total to count of msgs
             {date_preamble}
             {cutoff_preamble}
+            {run_preamble}
 
             set resultData to {{}}
             set matchCount to 0
@@ -2226,6 +2254,7 @@ class AppleMailConnector:
                 if matchCount >= {effective_limit} then exit repeat
                 set msg to item i of msgs
                 {cutoff_exit_clause}
+                {run_exit_clause}
                 set includeThis to true
                 {filter_block}
                 if includeThis then{attachments_clause}
